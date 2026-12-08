@@ -44,7 +44,7 @@ minidpp.example.com {
 
 ### Yerelde (üç terminal)
 
-[.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) ve Node.js 20 gerekir. Üç servis aynı `JWT_SECRET` değerini kullanmalıdır.
+[.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) ve Node.js 22 gerekir. Üç servis aynı `JWT_SECRET` değerini kullanmalıdır.
 
 ```bash
 # 1) .NET API  → http://localhost:5031  (Swagger: /swagger)

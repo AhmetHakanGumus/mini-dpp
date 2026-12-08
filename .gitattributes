@@ -1,3 +1,7 @@
 # Linux sunucuda çalışan dosyalar her zaman LF satır sonuyla kalsın
 *.sh text eol=lf
 Dockerfile text eol=lf
+
+# GitHub dil istatistiği: otomatik üretilen ve dışarıdan alınan kod sayılmasın
+src/MiniDpp.Api/Data/Migrations/** linguist-generated
+web/components/reactbits/** linguist-vendored
