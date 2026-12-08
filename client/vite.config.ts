@@ -14,6 +14,8 @@ export default defineConfig({
     proxy: {
       "/api": api,
       "/dpp": api,
+      // Giriş (JWT) TypeScript MCP sunucusunda.
+      "/auth": "http://localhost:3001",
     },
   },
 });

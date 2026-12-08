@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using MiniDpp.Api.Auth;
 using MiniDpp.Api.Passports;
 using QRCoder;
 
@@ -12,6 +13,11 @@ public class DppController(PassportService passports, IConfiguration configurati
     [HttpGet("/dpp/{gtin}")]
     public async Task<IActionResult> Page(string gtin, [FromQuery] string? rol, CancellationToken cancellationToken)
     {
+        if (RejectUnauthorizedRole(rol) is { } rejected)
+        {
+            return rejected;
+        }
+
         var passport = await passports.GetAsync(gtin, rol, cancellationToken);
         if (passport is null)
         {
@@ -26,6 +32,11 @@ public class DppController(PassportService passports, IConfiguration configurati
     [HttpGet("/dpp/{gtin}.jsonld")]
     public async Task<IActionResult> JsonLd(string gtin, [FromQuery] string? rol, CancellationToken cancellationToken)
     {
+        if (RejectUnauthorizedRole(rol) is { } rejected)
+        {
+            return rejected;
+        }
+
         var passport = await passports.GetAsync(gtin, rol, cancellationToken);
         if (passport is null)
         {
@@ -48,6 +59,20 @@ public class DppController(PassportService passports, IConfiguration configurati
         using var data = generator.CreateQrCode(PageUrl(gtin), QRCodeGenerator.ECCLevel.M);
         var png = new PngByteQRCode(data).GetGraphic(pixelsPerModule: 10);
         return File(png, "image/png");
+    }
+
+    /// <summary>
+    /// ?rol=yetkili isteyen, geçerli bir yetkili JWT'si göndermiş olmalı.
+    /// Token yoksa 401, token var ama rolü tuketici ise 403 döner.
+    /// </summary>
+    private IActionResult? RejectUnauthorizedRole(string? rol)
+    {
+        if (rol != JwtSetup.AuthorizedRole || User.IsInRole(JwtSetup.AuthorizedRole))
+        {
+            return null;
+        }
+
+        return User.Identity?.IsAuthenticated == true ? Forbid() : Challenge();
     }
 
     /// <summary>QR'ın telefondan açılabilmesi için dışarıdan erişilen adres PublicBaseUrl ile verilebilir.</summary>

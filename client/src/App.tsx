@@ -1,11 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  fetchBatchCarbon,
   fetchProducts,
   importCsv,
+  login,
+  UnauthorizedError,
+  type BatchCarbon,
   type ImportResult,
   type ProductSummary,
   type SavedRowStatus,
+  type Session,
 } from "./api";
+import Aurora from "./components/reactbits/Aurora";
+import CountUp from "./components/reactbits/CountUp";
+import ShinyText from "./components/reactbits/ShinyText";
+import SpotlightCard from "./components/reactbits/SpotlightCard";
 
 const statusLabels: Record<SavedRowStatus, string> = {
   Created: "Oluşturuldu",
@@ -13,29 +22,159 @@ const statusLabels: Record<SavedRowStatus, string> = {
   Unchanged: "Değişiklik yok",
 };
 
+const SESSION_KEY = "mini-dpp-session";
+
+/** Oturum sekme kapanana kadar sessionStorage'da tutulur; süresi dolmuşsa yok sayılır. */
+function loadSession(): Session | null {
+  try {
+    const session = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null") as Session | null;
+    return session && session.expiresAt > Date.now() ? session : null;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<ImportResult | null>(null);
+  const [session, setSession] = useState<Session | null>(loadSession);
   const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const isAuthorized = session?.role === "yetkili";
+
+  function saveSession(next: Session | null) {
+    if (next) sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(SESSION_KEY);
+    setSession(next);
+  }
+
+  /** API 401 dönerse token geçersizdir: oturumu kapatıp mesaj gösteririz. */
+  function handleError(e: unknown) {
+    if (e instanceof UnauthorizedError) saveSession(null);
+    setError((e as Error).message);
+  }
 
   useEffect(() => {
-    fetchProducts()
-      .then(setProducts)
-      .catch((e: Error) => setError(e.message));
+    fetchProducts().then(setProducts).catch(handleError);
   }, []);
+
+  const batchTotal = products.reduce((sum, p) => sum + p.batchCount, 0);
+
+  return (
+    <>
+      <div className="aurora-bg" aria-hidden="true">
+        <Aurora colorStops={["#0f766e", "#34d399", "#0e7490"]} amplitude={0.9} blend={0.6} speed={0.6} />
+      </div>
+
+      <main>
+        <header className="hero">
+          <div>
+            <p className="eyebrow">Dijital Ürün Pasaportu · JSON-LD · QR</p>
+            <h1>
+              <ShinyText text="Mini DPP" color="#d1fae5" shineColor="#ffffff" speed={3} delay={1.5} />
+            </h1>
+            <p className="lead">
+              Denim ürünlerinin pasaportu: tüketici QR ile temel bilgileri görür, yetkili kullanıcı karbon verisine
+              erişir ve CSV ile veri yükler.
+            </p>
+          </div>
+          <LoginPanel session={session} onLogin={saveSession} onLogout={() => saveSession(null)} />
+        </header>
+
+        <div className="stats">
+          <Stat label="Kayıtlı ürün" value={products.length} />
+          <Stat label="Toplam batch" value={batchTotal} />
+          <Stat label="Görünüm" text={isAuthorized ? "Yetkili" : "Tüketici"} />
+        </div>
+
+        {error && (
+          <p className="alert" role="alert">
+            {error}
+            <button type="button" className="link-button" onClick={() => setError(null)}>
+              Kapat
+            </button>
+          </p>
+        )}
+
+        {isAuthorized ? (
+          <ImportSection
+            session={session}
+            onImported={async () => setProducts(await fetchProducts())}
+            onError={handleError}
+          />
+        ) : (
+          <section className="panel muted-panel">
+            <h2>CSV içe aktar</h2>
+            <p className="muted">
+              Veri yüklemek ve karbon değerlerini görmek için <strong>yetkili</strong> rolüyle giriş yap.
+            </p>
+          </section>
+        )}
+
+        <section>
+          <h2 className="section-title">Ürünler</h2>
+          {products.length === 0 ? (
+            <p className="muted">Henüz ürün yok.</p>
+          ) : (
+            <ul className="products">
+              {products.map((product) => (
+                <ProductCard
+                  key={product.gtin}
+                  product={product}
+                  session={isAuthorized ? session : null}
+                  onError={handleError}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+    </>
+  );
+}
+
+function Stat({ label, value, text }: { label: string; value?: number; text?: string }) {
+  return (
+    <SpotlightCard className="stat" spotlightColor="#34d399" intensity={0.25}>
+      <span className="stat-value">{value !== undefined ? <CountUp to={value} duration={1.2} /> : text}</span>
+      <span className="stat-label">{label}</span>
+    </SpotlightCard>
+  );
+}
+
+function LoginPanel({
+  session,
+  onLogin,
+  onLogout,
+}: {
+  session: Session | null;
+  onLogin: (session: Session) => void;
+  onLogout: () => void;
+}) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (session) {
+    return (
+      <div className="login-card">
+        <p className="muted">Giriş yapıldı</p>
+        <p className="who">
+          {session.username} <span className={`badge badge-${session.role}`}>{session.role}</span>
+        </p>
+        <button type="button" className="secondary" onClick={onLogout}>
+          Çıkış yap
+        </button>
+      </div>
+    );
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!file) return;
-
     setBusy(true);
     setError(null);
-    setResult(null);
     try {
-      setResult(await importCsv(file));
-      setProducts(await fetchProducts());
+      onLogin(await login(username, password));
+      setPassword("");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -44,54 +183,82 @@ export function App() {
   }
 
   return (
-    <main>
-      <header>
-        <p className="eyebrow">ESG Next teknik değerlendirme</p>
-        <h1>Mini Dijital Ürün Pasaportu</h1>
-      </header>
+    <form className="login-card" onSubmit={handleSubmit}>
+      <p className="muted">Giriş</p>
+      <input
+        aria-label="Kullanıcı adı"
+        placeholder="Kullanıcı adı"
+        autoComplete="username"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+      />
+      <input
+        aria-label="Şifre"
+        placeholder="Şifre"
+        type="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      <button type="submit" disabled={!username || !password || busy}>
+        {busy ? "Giriş yapılıyor…" : "Giriş yap"}
+      </button>
+      {error && <p className="form-error">{error}</p>}
+    </form>
+  );
+}
 
-      <section>
-        <h2>CSV içe aktar</h2>
-        <form onSubmit={handleSubmit}>
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            aria-label="CSV dosyası"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-          <button type="submit" disabled={!file || busy}>
-            {busy ? "Yükleniyor…" : "Yükle"}
-          </button>
-        </form>
-        {error && (
-          <p className="alert" role="alert">
-            {error}
-          </p>
-        )}
-      </section>
+function ImportSection({
+  session,
+  onImported,
+  onError,
+}: {
+  session: Session;
+  onImported: () => Promise<void>;
+  onError: (e: unknown) => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ImportResult | null>(null);
 
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!file) return;
+
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult(await importCsv(file, session));
+      await onImported();
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>CSV içe aktar</h2>
+      <form className="upload" onSubmit={handleSubmit}>
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          aria-label="CSV dosyası"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+        />
+        <button type="submit" disabled={!file || busy}>
+          {busy ? "Yükleniyor…" : "Yükle"}
+        </button>
+      </form>
       {result && <ImportReport result={result} />}
-
-      <section>
-        <h2>Kayıtlı ürünler ({products.length})</h2>
-        {products.length === 0 ? (
-          <p className="muted">Henüz ürün yok. Bir CSV dosyası yükleyin.</p>
-        ) : (
-          <ul className="products">
-            {products.map((product) => (
-              <ProductCard key={product.gtin} product={product} />
-            ))}
-          </ul>
-        )}
-      </section>
-    </main>
+    </section>
   );
 }
 
 function ImportReport({ result }: { result: ImportResult }) {
   return (
-    <section aria-live="polite">
-      <h2>İçe aktarma sonucu</h2>
+    <div aria-live="polite">
       <p>
         Toplam {result.totalRows} satır: <strong>{result.saved.length} kaydedildi</strong>,{" "}
         <strong className={result.rejected.length > 0 ? "danger" : undefined}>
@@ -149,28 +316,89 @@ function ImportReport({ result }: { result: ImportResult }) {
           </tbody>
         </table>
       )}
-    </section>
+    </div>
   );
 }
 
-function ProductCard({ product }: { product: ProductSummary }) {
+function ProductCard({
+  product,
+  session,
+  onError,
+}: {
+  product: ProductSummary;
+  session: Session | null; // yalnızca yetkili oturumda dolu gelir
+  onError: (e: unknown) => void;
+}) {
+  const [carbon, setCarbon] = useState<BatchCarbon[] | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  // Çıkış yapılınca açık karbon tablosu kapansın.
+  useEffect(() => {
+    if (!session) setCarbon(null);
+  }, [session]);
+
+  async function toggleCarbon() {
+    if (carbon) {
+      setCarbon(null);
+      return;
+    }
+    if (!session) return;
+    setLoading(true);
+    try {
+      setCarbon(await fetchBatchCarbon(product.gtin, session));
+    } catch (e) {
+      onError(e);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <li>
-      <img src={product.qrUrl} alt={`${product.modelName} QR kodu`} width={96} height={96} />
-      <div>
-        <strong>{product.modelName}</strong>
-        <div className="muted">
-          {product.gtin} · {product.batchCount} batch
+      <SpotlightCard className="product" spotlightColor="#34d399" intensity={0.2}>
+        <div className="product-head">
+          <img src={product.qrUrl} alt={`${product.modelName} QR kodu`} width={88} height={88} />
+          <div>
+            <strong className="product-name">{product.modelName}</strong>
+            <div className="muted mono">{product.gtin}</div>
+            <div className="muted">{product.batchCount} batch</div>
+          </div>
         </div>
+
         <div className="links">
           <a href={product.passportUrl}>Pasaport</a>
           <a href={product.jsonLdUrl}>JSON-LD</a>
-          <a href={`${product.passportUrl}?rol=yetkili`}>Yetkili görünüm</a>
           <a href={product.qrUrl} download={`${product.gtin}.png`}>
             QR indir
           </a>
+          {session && (
+            <button type="button" className="link-button" onClick={toggleCarbon} disabled={loading}>
+              {loading ? "Yükleniyor…" : carbon ? "Karbonu gizle" : "Karbon verisi"}
+            </button>
+          )}
         </div>
-      </div>
+
+        {carbon && (
+          <table className="carbon">
+            <thead>
+              <tr>
+                <th>Batch</th>
+                <th>Üretim yeri</th>
+                <th>kg CO₂e</th>
+              </tr>
+            </thead>
+            <tbody>
+              {carbon.map((batch) => (
+                <tr key={batch.batchNo}>
+                  <td>{batch.batchNo}</td>
+                  <td>{batch.productionPlace}</td>
+                  <td>{batch.carbonKgCo2e}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </SpotlightCard>
     </li>
   );
 }

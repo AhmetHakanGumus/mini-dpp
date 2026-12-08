@@ -6,6 +6,8 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using MiniDpp.Api.Import;
 
 namespace MiniDpp.Tests;
@@ -23,8 +25,41 @@ public sealed class TestApp : WebApplicationFactory<Program>
 
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"minidpp-test-{Guid.NewGuid():N}.db");
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+    // Yalnızca testlerde kullanılan anahtar; gerçek anahtar ortam değişkeninden gelir.
+    public const string JwtSecret = "test-only-secret-0123456789abcdef0123456789";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
         builder.UseSetting("ConnectionStrings:Dpp", $"Data Source={_databasePath}");
+        builder.UseSetting("Jwt:Secret", JwtSecret);
+    }
+
+    /// <summary>MCP sunucusunun ürettiği token'ın aynısı: HS256, iss, aud, sub, role.</summary>
+    public static string CreateToken(string role, string secret = JwtSecret, DateTime? expires = null)
+    {
+        var expiresAt = expires ?? DateTime.UtcNow.AddMinutes(60);
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = "mini-dpp",
+            Audience = "mini-dpp-mcp",
+            Claims = new Dictionary<string, object> { ["sub"] = "test", ["role"] = role },
+            NotBefore = expiresAt.AddMinutes(-61),
+            IssuedAt = expiresAt.AddMinutes(-61),
+            Expires = expiresAt,
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)), SecurityAlgorithms.HmacSha256),
+        });
+    }
+
+    /// <summary>Authorization: Bearer başlığı ekli istemci.</summary>
+    public HttpClient ClientWithToken(string token)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    public HttpClient ClientFor(string role) => ClientWithToken(CreateToken(role));
 
     public static string SampleCsvPath =>
         Path.Combine(AppContext.BaseDirectory, "samples", "urunler_duzeltilmis_test.csv");
@@ -37,7 +72,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         var file = new ByteArrayContent(bytes);
         file.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
         content.Add(file, "file", "urunler.csv");
-        return await CreateClient().PostAsync("/api/import", content);
+        return await ClientFor("yetkili").PostAsync("/api/import", content);
     }
 
     public async Task<ImportResult> ImportAsync(params string[] rows)

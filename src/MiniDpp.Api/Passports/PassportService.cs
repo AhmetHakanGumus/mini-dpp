@@ -6,8 +6,8 @@ namespace MiniDpp.Api.Passports;
 
 public class PassportService(DppDbContext db)
 {
-    /// <summary>Yalnızca demo amaçlı görünürlük ayrımı; gerçek bir kimlik doğrulama değildir.</summary>
-    public const string AuthorizedRole = "yetkili";
+    /// <summary>Rolün JWT ile doğrulanması DppController'da yapılır; buraya yalnızca doğrulanmış rol gelir.</summary>
+    public const string AuthorizedRole = Auth.JwtSetup.AuthorizedRole;
 
     public async Task<Passport?> GetAsync(string gtin, string? role, CancellationToken cancellationToken = default)
     {

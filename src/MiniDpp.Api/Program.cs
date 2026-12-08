@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.Unicode;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.WebEncoders;
+using MiniDpp.Api.Auth;
 using MiniDpp.Api.Data;
 using MiniDpp.Api.Import;
 using MiniDpp.Api.Passports;
@@ -23,6 +24,7 @@ var connectionString = builder.Configuration.GetConnectionString("Dpp")
 builder.Services.AddDbContext<DppDbContext>(options => options.UseSqlite(connectionString));
 builder.Services.AddScoped<ProductImportService>();
 builder.Services.AddScoped<PassportService>();
+builder.Services.AddDppJwt(builder.Configuration);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -37,6 +39,9 @@ app.UseSwagger();
 app.UseSwaggerUI();
 app.UseDefaultFiles();
 app.UseStaticFiles();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 

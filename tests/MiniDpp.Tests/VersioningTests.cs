@@ -93,7 +93,7 @@ public class VersioningTests : IDisposable
         var client = _app.CreateClient();
 
         var publicBody = await client.GetStringAsync(url);
-        var authorizedBody = await client.GetStringAsync(url + "?rol=yetkili");
+        var authorizedBody = await _app.ClientFor("yetkili").GetStringAsync(url + "?rol=yetkili");
 
         Assert.DoesNotContain("12.4", publicBody);
         Assert.DoesNotContain("10.1", publicBody);

@@ -1,0 +1,37 @@
+# Sunucuda: docker compose up -d --build
+# Gizli değerler aynı klasördeki .env dosyasından gelir (örnek: .env.example).
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      Jwt__Secret: ${JWT_SECRET:?JWT_SECRET gerekli}
+      Jwt__Issuer: ${JWT_ISSUER:-mini-dpp}
+      Jwt__Audience: ${JWT_AUDIENCE:-mini-dpp-mcp}
+      PublicBaseUrl: ${PUBLIC_BASE_URL:-http://localhost:5090}
+    volumes:
+      - dpp-data:/data
+    ports:
+      - "127.0.0.1:5090:8080" # yalnızca sunucunun içinden; dışarıya Caddy açar
+
+  mcp:
+    build: ./mcp-server
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      DPP_API_URL: http://api:8080
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5090}
+      HOST: 0.0.0.0
+      PORT: 3001
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET gerekli}
+      JWT_ISSUER: ${JWT_ISSUER:-mini-dpp}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-mini-dpp-mcp}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      AUTH_USERS: ${AUTH_USERS:-}
+    ports:
+      - "127.0.0.1:3011:3001"
+
+volumes:
+  dpp-data:

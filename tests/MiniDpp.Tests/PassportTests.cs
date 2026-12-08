@@ -13,7 +13,8 @@ public class PassportTests : IDisposable
 
     private async Task<string> GetStringAsync(string url)
     {
-        var response = await _app.CreateClient().GetAsync(url);
+        var client = url.Contains("rol=yetkili") ? _app.ClientFor("yetkili") : _app.CreateClient();
+        var response = await client.GetAsync(url);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.Content.ReadAsStringAsync();
     }
