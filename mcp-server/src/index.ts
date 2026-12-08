@@ -12,7 +12,7 @@ import { createDppServer } from "./server.js";
 //  - --http: NestJS uygulaması. /auth/login token verir, /mcp her istekte JWT ister.
 //  - stdio (varsayılan): Claude Desktop sunucuyu kendi bilgisayarında alt süreç olarak başlatır.
 //    Ağa açık olmadığı için JWT istenmez; rol DPP_ROLE ile verilir (varsayılan: yetkili).
-//    .NET API'nin yetkili uçları için JWT_SECRET verilmelidir.
+//    Veri API'sinin yetkili uçları için JWT_SECRET verilmelidir.
 if (process.argv.includes("--http")) {
   const app = await NestFactory.create(AppModule, { logger: ["error", "warn", "log"] });
   const config = app.get<AppConfig>(APP_CONFIG);

@@ -1,0 +1,54 @@
+// Mini DPP veri modeli. Sayısal oranlar ve karbon değeri, kayan nokta hatası olmasın diye
+// metin olarak saklanır ve decimal.js ile hesaplanır (ör. 99.9 + 0.1 tam olarak 100 olmalı).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// GTIN ile tanımlanan ürün modeli. Elyaf bileşimi modele aittir.
+model ProductModel {
+  id              Int              @id @default(autoincrement())
+  /// Baştaki sıfırlar korunsun diye sayı değil metin.
+  gtin            String           @unique
+  name            String
+  cottonPercent   String
+  elastanePercent String
+  version         Int              @default(1)
+  updatedAt       DateTime
+  batches         Batch[]
+  previousVersions ProductVersion[]
+}
+
+/// Modelin bir üretim partisi. Üretim yeri ve karbon değeri partiye göre değişebilir.
+model Batch {
+  id              Int          @id @default(autoincrement())
+  productModelId  Int
+  productModel    ProductModel @relation(fields: [productModelId], references: [id], onDelete: Cascade)
+  batchNo         String
+  productionPlace String
+  carbonKgCo2e    String
+
+  // Aynı parti numarası farklı modellerde olabilir, aynı modelde tekrar edemez.
+  @@unique([productModelId, batchNo])
+}
+
+/// Ürün güncellenmeden önceki halinin değişmez kopyası.
+model ProductVersion {
+  id             Int          @id @default(autoincrement())
+  productModelId Int
+  productModel   ProductModel @relation(fields: [productModelId], references: [id], onDelete: Cascade)
+  versionNumber  Int
+  /// Bu sürümün yerini yenisinin aldığı an.
+  updatedAt      DateTime
+  /// ProductSnapshot JSON'u. Karbon içerir; rol filtresi okurken uygulanır.
+  snapshotJson   String
+
+  @@unique([productModelId, versionNumber])
+}

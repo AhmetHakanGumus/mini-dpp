@@ -9,7 +9,7 @@ import { McpController } from "./mcp.controller.js";
   controllers: [McpController],
   providers: [
     {
-      // .NET API istemcisi ayardaki adreslerle bir kez kurulur.
+      // Veri API'si istemcisi ayardaki adreslerle bir kez kurulur.
       provide: DppApi,
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig) => new DppApi(config.apiUrl, undefined, config.publicBaseUrl),

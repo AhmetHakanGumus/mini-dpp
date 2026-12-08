@@ -1,4 +1,4 @@
-// Mini DPP .NET API'si için küçük bir istemci.
+// Mini DPP veri API'si (api/, NestJS) için küçük bir istemci.
 // MCP sunucusu veriyi kendisi tutmaz; her araç çağrısında bu fonksiyonlarla API'ye gider.
 
 export interface ProductSummary {
@@ -43,7 +43,7 @@ export interface BatchCarbon {
 
 export class DppApi {
   /**
-   * token verilirse her istekte "Authorization: Bearer" olarak .NET API'ye iletilir.
+   * token verilirse her istekte "Authorization: Bearer" olarak veri API'sine iletilir.
    * Fonksiyon da verilebilir; o zaman her istekte yeni token alınır (süresi dolmasın diye).
    */
   constructor(

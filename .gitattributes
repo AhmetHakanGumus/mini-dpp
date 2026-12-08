@@ -3,5 +3,5 @@
 Dockerfile text eol=lf
 
 # GitHub dil istatistiği: otomatik üretilen ve dışarıdan alınan kod sayılmasın
-src/MiniDpp.Api/Data/Migrations/** linguist-generated
+api/prisma/migrations/** linguist-generated
 web/components/reactbits/** linguist-vendored

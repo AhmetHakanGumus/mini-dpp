@@ -6,7 +6,7 @@ import { AuthService } from "./auth.service.js";
 /** Guard'dan geçen isteğe kullanıcı ve ham token eklenir. */
 export interface AuthenticatedRequest extends Request {
   user: AuthUser;
-  token: string; // .NET API'ye aynen iletilir
+  token: string; // veri API'sine (api/) aynen iletilir
 }
 
 /**

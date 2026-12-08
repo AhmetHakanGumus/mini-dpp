@@ -6,7 +6,7 @@ export const APP_CONFIG = Symbol("APP_CONFIG");
 
 export interface AppConfig {
   auth: AuthConfig;
-  apiUrl: string; // .NET API'nin iç adresi (Docker'da http://api:8080)
+  apiUrl: string; // veri API'sinin iç adresi (Docker'da http://api:8080)
   publicBaseUrl: string; // kullanıcıya gösterilen linkler için dış adres
   port: number;
   host: string;

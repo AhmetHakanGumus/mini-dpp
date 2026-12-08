@@ -4,20 +4,20 @@ Denim ürünlerini içeren bir CSV dosyasını okur, doğrular, geçerli kayıtl
 
 **Canlı:** https://minidpp.duckdns.org
 
-**Teknolojiler:** Next.js 16 + React 19 (TypeScript), NestJS 12 (TypeScript), ASP.NET Core 9 (C#), EF Core, SQLite, Model Context Protocol, JWT, Docker Compose, Caddy, xUnit, node:test
+**Teknolojiler:** Tamamı TypeScript: Next.js 16 + React 19, NestJS 12, Prisma 7 + SQLite, Model Context Protocol, JWT (jose), Docker Compose, Caddy, node:test
 
-Üç bağımsız servis, her biri kendi Docker konteynerinde:
+Üç bağımsız TypeScript servisi, her biri kendi Docker konteynerinde:
 
 ```text
                                   ┌─ /            ──> web       Next.js (SSR)      arayüz
-Tarayıcı / Claude ──HTTPS──> Caddy ┼─ /api, /dpp   ──> api       ASP.NET Core 9     veri, pasaport, QR
+Tarayıcı / Claude ──HTTPS──> Caddy ┼─ /api, /dpp   ──> api       NestJS + Prisma    veri, pasaport, QR
                                   └─ /auth, /mcp  ──> mcp       NestJS             JWT girişi + MCP sunucusu
 
 web ──(iç ağ, http://api:8080)──> api         sayfa sunucuda render edilirken ürün listesi
 mcp ──(iç ağ, Bearer token)─────> api         MCP araçları kullanıcının token'ıyla API'yi çağırır
 ```
 
-- **Token'ı tek servis üretir** (NestJS), **her servis kendisi doğrular** (NestJS ve .NET aynı anahtarla). Servisler birbirine körü körüne güvenmez.
+- **Token'ı tek servis üretir** (NestJS), **her servis kendisi doğrular** (giriş servisi ve veri API'si aynı anahtarla). Servisler birbirine körü körüne güvenmez.
 - Servisler yalnızca `127.0.0.1` portlarına bağlanır; dışarıya yalnızca Caddy (HTTPS) açıktır.
 
 ## Kurulum ve çalıştırma
@@ -44,11 +44,12 @@ minidpp.example.com {
 
 ### Yerelde (üç terminal)
 
-[.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) ve Node.js 22 gerekir. Üç servis aynı `JWT_SECRET` değerini kullanmalıdır.
+Node.js 22 gerekir. Üç servis aynı `JWT_SECRET` değerini kullanmalıdır.
 
 ```bash
-# 1) .NET API  → http://localhost:5031  (Swagger: /swagger)
-Jwt__Secret=<en-az-32-karakter> dotnet run --project src/MiniDpp.Api
+# 1) Veri API'si (NestJS + Prisma)  → http://localhost:5031
+cd api && npm ci && npx prisma migrate deploy
+JWT_SECRET=<en-az-32-karakter> npm run dev
 
 # 2) NestJS giriş/MCP servisi  → http://localhost:3001
 cd mcp-server && npm ci && npm run build
@@ -112,17 +113,17 @@ Kayıtlı ürünlerin listesi: `GET /api/products`
 
 ## Tasarım kararları ve varsayımlar
 
-- **Veri modeli:** `ProductModels` (GTIN, ad, elyaf oranları) ile `Batches` (batch numarası, üretim yeri, karbon) bire-çok ilişkilidir. Bir GTIN'in bir modeli tanımladığını, üretim yeri ve karbon değerinin ise partiye göre değişebileceğini varsaydım. Bu yüzden bir modelin tüm partileri pasaportta listelenir.
+- **Veri modeli:** `ProductModel` (GTIN, ad, elyaf oranları) ile `Batch` (batch numarası, üretim yeri, karbon) bire-çok ilişkilidir. Bir GTIN'in bir modeli tanımladığını, üretim yeri ve karbon değerinin ise partiye göre değişebileceğini varsaydım. Bu yüzden bir modelin tüm partileri pasaportta listelenir.
 - **GTIN metin olarak saklanır**, böylece baştaki sıfırlar korunur.
 - **Rol ayrımı tek noktadadır:** HTML ve JSON-LD aynı `Passport` modelinden üretilir. `PassportService` yetkisiz görünümde karbon değerini bu modele hiç koymaz; böylece iki çıktı birbirinden farklılaşamaz. `?rol=yetkili` görünümü ve CSV yükleme yalnızca `yetkili` rolünde geçerli bir JWT ile açılır (token yoksa 401, rol yetersizse 403).
-- **Oranlar `decimal` ile hesaplanır**, böylece `99.9 + 0.1` gibi toplamlarda yuvarlama hatası oluşmaz. Ondalık ayırıcı noktadır.
+- **Oranlar `decimal.js` ile hesaplanır** ve veritabanında metin olarak saklanır, böylece `99.9 + 0.1` gibi toplamlarda kayan nokta hatası oluşmaz. Ondalık ayırıcı noktadır.
 - **Her satır ayrı kaydedilir**, böylece bir satırdaki sorun diğerlerini geri almaz.
 - **Dosya içi çelişkiler hatalı sayılır:** Aynı GTIN + batch ikinci kez geçerse veya aynı GTIN farklı model adı ya da elyaf oranıyla geçerse ilk satır kaydedilir, sonraki reddedilir.
 - **Veritabanındaki bir kayıt aynı GTIN ile yeniden yüklenirse güncellenir.** Yeni batch numarası modele yeni parti olarak eklenir. Değişiklik yoksa kayıt ve sürüm değişmez, yani aynı dosya tekrar yüklenebilir.
 - **QR kod istek anında üretilir** ve rol parametresi içermeyen tüketici sayfasını gösterir. Adres varsayılan olarak isteğin geldiği sunucudan alınır. Telefondan okutmak için dışarıdan erişilebilir adres verin:
 
   ```bash
-  dotnet run --project src/MiniDpp.Api --PublicBaseUrl=http://192.168.1.20:5031 --urls=http://0.0.0.0:5031
+  PUBLIC_BASE_URL=http://192.168.1.20:5031 JWT_SECRET=<...> npm run dev   # api/ klasöründe
   ```
 
 - **JSON-LD:** Temel alanlar `schema.org/Product` özellikleridir (`name`, `gtin14`, `material`, `url`). Batch, üretim yeri, karbon ve sürüm bilgileri için `Product` üzerinde doğrudan karşılık olmadığından `additionalProperty` içinde `PropertyValue` kullanılır.
@@ -130,7 +131,7 @@ Kayıtlı ürünlerin listesi: `GET /api/products`
 ## Kimlik doğrulama (JWT)
 
 - Token'ı TypeScript sunucusu üretir: `POST /auth/login` → `{ access_token, role, expires_in }`. HS256, `iss`/`aud`, `sub` ve `role` claim'leri, 60 dakika süre.
-- .NET API aynı anahtarla token'ı **kendisi** doğrular (`Auth/JwtSetup.cs`); MCP sunucusu kullanıcının token'ını API'ye aynen iletir.
+- Veri API'si aynı anahtarla token'ı **kendisi** doğrular (`api/src/auth/jwt.ts`); MCP sunucusu kullanıcının token'ını API'ye aynen iletir.
 - Roller: `tuketici` temel pasaport bilgilerini, `yetkili` ayrıca karbon verisini görür ve CSV yükler.
 - Şifreler düz metin tutulmaz: `AUTH_USERS` içinde tuzlu scrypt özeti saklanır, karşılaştırma sabit sürede yapılır.
 
@@ -151,34 +152,32 @@ Aynı zamanda bir [Model Context Protocol](https://modelcontextprotocol.io) sunu
 
 ## Sürümleme
 
-Ürün değiştiğinde önceki hali, sürüm numarası ve güncelleme tarihiyle `ProductVersions` tablosuna JSON olarak kopyalanır. Yeni batch eklenmesi de yeni sürüm sayılır. Önceki sürümler HTML ve JSON-LD'de görünür; eski karbon değerleri de rol ayrımına tabidir.
+Ürün değiştiğinde önceki hali, sürüm numarası ve güncelleme tarihiyle `ProductVersion` tablosuna JSON olarak kopyalanır. Yeni batch eklenmesi de yeni sürüm sayılır. Önceki sürümler HTML ve JSON-LD'de görünür; eski karbon değerleri de rol ayrımına tabidir.
 
 ## Testler
 
 ```bash
-dotnet test                    # .NET: 83 birim ve entegrasyon testi
-cd mcp-server && npm test      # NestJS: giriş, guard, MCP el sıkışması, Host kontrolü
+cd api && npm test            # Veri API'si: 52 birim ve entegrasyon testi
+cd mcp-server && npm test     # Giriş/MCP: giriş, guard, MCP el sıkışması, Host kontrolü
 ```
 
-Birim testleri doğrulama kurallarını ve GS1 kontrol basamağını kapsar. Entegrasyon testleri uygulamayı gerçek SQLite ile çalıştırıp içe aktarma, HTML, JSON-LD, QR, rol ayrımı, JWT (401/403, sahte imza, süresi dolmuş token) ve sürümlemeyi uçtan uca dener.
+Birim testleri doğrulama kurallarını ve GS1 kontrol basamağını kapsar. Entegrasyon testleri her test için geçici bir SQLite dosyasıyla gerçek uygulamayı açıp içe aktarma, HTML, JSON-LD, QR, rol ayrımı, JWT (401/403, sahte imza, süresi dolmuş token) ve sürümlemeyi uçtan uca dener.
 
 ## Arayüz (Next.js)
 
-`web/` Next.js App Router ile yazılmıştır. Ana sayfa **sunucuda render edilir** (`app/page.tsx`): ürün listesi .NET API'den iç ağ üzerinden çekilir ve HTML'in içinde gelir. Giriş, CSV yükleme ve karbon tablosu tarayıcıda çalışan istemci bileşenidir (`app/dashboard.tsx`). Token sekme kapanana kadar `sessionStorage`'da tutulur. Animasyonlu bileşenler (Aurora, ShinyText, SpotlightCard, CountUp) [React Bits](https://reactbits.dev)'ten alınmıştır.
+`web/` Next.js App Router ile yazılmıştır. Ana sayfa **sunucuda render edilir** (`app/page.tsx`): ürün listesi veri API'sinden iç ağ üzerinden çekilir ve HTML'in içinde gelir. Giriş, CSV yükleme ve karbon tablosu tarayıcıda çalışan istemci bileşenidir (`app/dashboard.tsx`). Token sekme kapanana kadar `sessionStorage`'da tutulur. Animasyonlu bileşenler (Aurora, ShinyText, SpotlightCard, CountUp) [React Bits](https://reactbits.dev)'ten alınmıştır.
 
 ## Proje yapısı
 
 ```text
-src/MiniDpp.Api/
-  Auth/           JWT doğrulama ayarları
-  Controllers/    Import, Products ve Dpp (HTML, JSON-LD, QR) endpoint'leri
-  Data/           EF Core modelleri ve migration'lar
-  Import/         CSV okuma ve kaydetme
-  Passports/      Rol filtresi ve JSON-LD üretimi
-  Validation/     GTIN ve satır doğrulama kuralları
-  Views/          HTML pasaport sayfası
+api/              NestJS veri API'si
+  prisma/         Prisma şeması ve migration'lar
+  src/auth/       JWT doğrulama (middleware) ve rol guard'ı
+  src/import/     CSV okuma, kaydetme ve sürümleme
+  src/passports/  Rol filtresi, JSON-LD, HTML sayfa ve QR
+  src/validation/ GTIN ve satır doğrulama kuralları
+  test/           node:test birim ve entegrasyon testleri
 web/              Next.js arayüzü (app/, lib/, components/reactbits/)
 mcp-server/       NestJS servisi: src/auth (giriş, guard), src/mcp (MCP ucu), test/
-tests/            xUnit testleri
 samples/          Örnek CSV
 ```

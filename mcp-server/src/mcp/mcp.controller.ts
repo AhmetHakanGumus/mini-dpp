@@ -7,7 +7,7 @@ import { createDppServer } from "../server.js";
 
 /**
  * MCP (Streamable HTTP) ucu. Durumsuz çalışır: her istekte yeni bir MCP sunucusu kurulur,
- * kullanıcının rolüne göre araçlar davranır ve token .NET API'ye iletilir.
+ * kullanıcının rolüne göre araçlar davranır ve token veri API'sine iletilir.
  */
 @Controller("mcp")
 export class McpController {

@@ -1,4 +1,4 @@
-# Üç servis:  web (Next.js)  ·  api (.NET)  ·  auth-mcp (NestJS)
+# Üç servis, hepsi TypeScript:  web (Next.js)  ·  api (NestJS + Prisma)  ·  auth-mcp (NestJS)
 # Sunucuda: docker compose up -d --build
 # Gizli değerler aynı klasördeki .env dosyasından gelir (örnek: .env.example).
 services:
@@ -12,19 +12,18 @@ services:
     ports:
       - "127.0.0.1:3020:3000"
 
-  api:
-    build: .
+  api: # NestJS + Prisma + SQLite: CSV içe aktarma, pasaport, JSON-LD, QR
+    build: ./api
     restart: unless-stopped
     environment:
-      Jwt__Secret: ${JWT_SECRET:?JWT_SECRET gerekli}
-      Jwt__Issuer: ${JWT_ISSUER:-mini-dpp}
-      Jwt__Audience: ${JWT_AUDIENCE:-mini-dpp-mcp}
-      PublicBaseUrl: ${PUBLIC_BASE_URL:-http://localhost:5090}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET gerekli}
+      JWT_ISSUER: ${JWT_ISSUER:-mini-dpp}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-mini-dpp-mcp}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5090}
     volumes:
       - dpp-data:/data
     healthcheck:
-      # İmajda curl yok; bash'in /dev/tcp özelliğiyle /health çağrılır.
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\r\n\r\n' >&3 && head -1 <&3 | grep -q 200"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3

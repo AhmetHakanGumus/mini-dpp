@@ -98,7 +98,7 @@ export async function importCsv(file: File, session: Session | null): Promise<Im
   return response.json();
 }
 
-// JSON-LD içindeki schema.org PropertyValue (PassportJsonLd.cs ile aynı yapı).
+// JSON-LD içindeki schema.org PropertyValue (api/src/passports/passport-json-ld.ts ile aynı yapı).
 interface PropertyValue {
   propertyID: string;
   value: unknown;

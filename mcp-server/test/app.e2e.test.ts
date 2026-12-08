@@ -1,5 +1,5 @@
 // NestJS uygulamasını gerçek HTTP ile ayağa kaldırıp giriş ve guard davranışını dener.
-// .NET API'ye ihtiyaç duymayan uçları test eder. Çalıştırma: npm test
+// veri API'sine ihtiyaç duymayan uçları test eder. Çalıştırma: npm test
 import "reflect-metadata";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
