@@ -10,3 +10,8 @@ node_modules/
 TestResults/
 dist/
 .env
+.next/
+next-env.d.ts
+*.tsbuildinfo
+web/AGENTS.md
+web/CLAUDE.md

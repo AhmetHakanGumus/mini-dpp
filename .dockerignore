@@ -6,7 +6,9 @@
 **/*.db-shm
 **/*.db-wal
 **/.env
-src/MiniDpp.Api/wwwroot
+**/.next
+web
+mcp-server
 tests
 .git
 .vs

@@ -37,13 +37,16 @@ using (var scope = app.Services.CreateScope())
 
 app.UseSwagger();
 app.UseSwaggerUI();
-app.UseDefaultFiles();
-app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Docker sağlık kontrolü ve izleme için; veritabanına erişilebiliyor mu bakar.
+app.MapGet("/health", async (DppDbContext db) =>
+    await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503))
+    .ExcludeFromDescription();
 
 app.Run();
 

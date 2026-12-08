@@ -1,3 +1,6 @@
+"use client";
+
+// Tarayıcıda çalışan kısım: giriş, CSV yükleme, karbon tablosu ve animasyonlar.
 import { useEffect, useState, type FormEvent } from "react";
 import {
   fetchBatchCarbon,
@@ -10,11 +13,11 @@ import {
   type ProductSummary,
   type SavedRowStatus,
   type Session,
-} from "./api";
-import Aurora from "./components/reactbits/Aurora";
-import CountUp from "./components/reactbits/CountUp";
-import ShinyText from "./components/reactbits/ShinyText";
-import SpotlightCard from "./components/reactbits/SpotlightCard";
+} from "@/lib/api";
+import Aurora from "@/components/reactbits/Aurora";
+import CountUp from "@/components/reactbits/CountUp";
+import ShinyText from "@/components/reactbits/ShinyText";
+import SpotlightCard from "@/components/reactbits/SpotlightCard";
 
 const statusLabels: Record<SavedRowStatus, string> = {
   Created: "Oluşturuldu",
@@ -34,10 +37,17 @@ function loadSession(): Session | null {
   }
 }
 
-export function App() {
-  const [session, setSession] = useState<Session | null>(loadSession);
-  const [products, setProducts] = useState<ProductSummary[]>([]);
-  const [error, setError] = useState<string | null>(null);
+export function Dashboard({
+  initialProducts,
+  initialError,
+}: {
+  initialProducts: ProductSummary[]; // sunucuda (SSR) çekilen ürünler
+  initialError: string | null;
+}) {
+  // sessionStorage sunucuda yok; oturum sayfa tarayıcıda açıldıktan sonra okunur.
+  const [session, setSession] = useState<Session | null>(null);
+  const [products, setProducts] = useState<ProductSummary[]>(initialProducts);
+  const [error, setError] = useState<string | null>(initialError);
   const isAuthorized = session?.role === "yetkili";
 
   function saveSession(next: Session | null) {
@@ -53,7 +63,7 @@ export function App() {
   }
 
   useEffect(() => {
-    fetchProducts().then(setProducts).catch(handleError);
+    setSession(loadSession());
   }, []);
 
   const batchTotal = products.reduce((sum, p) => sum + p.batchCount, 0);

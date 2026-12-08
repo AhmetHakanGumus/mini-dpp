@@ -9,12 +9,21 @@ public class AppSmokeTests : IDisposable
     public void Dispose() => _app.Dispose();
 
     [Fact]
-    public async Task Root_serves_the_built_interface()
+    public async Task Health_endpoint_reports_ok()
     {
-        var response = await _app.CreateClient().GetAsync("/");
+        var response = await _app.CreateClient().GetAsync("/health");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("<div id=\"root\">", await response.Content.ReadAsStringAsync());
+        Assert.Contains("ok", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Api_does_not_serve_the_interface()
+    {
+        // Arayüz ayrı Next.js servisinde; API kök adreste bir şey sunmaz.
+        var response = await _app.CreateClient().GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

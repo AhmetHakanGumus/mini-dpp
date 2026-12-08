@@ -4,12 +4,21 @@ Denim ürünlerini içeren bir CSV dosyasını okur, doğrular, geçerli kayıtl
 
 **Canlı:** https://minidpp.duckdns.org
 
-**Teknolojiler:** ASP.NET Core 9 Web API (C#), EF Core, SQLite, React + TypeScript (Vite), TypeScript MCP sunucusu (Node.js), JWT, Docker, xUnit
+**Teknolojiler:** Next.js 16 + React 19 (TypeScript), NestJS 12 (TypeScript), ASP.NET Core 9 (C#), EF Core, SQLite, Model Context Protocol, JWT, Docker Compose, Caddy, xUnit, node:test
+
+Üç bağımsız servis, her biri kendi Docker konteynerinde:
 
 ```text
-Tarayıcı / Claude ──HTTPS──> Caddy ─┬─ /auth, /mcp ──> mcp-server (TypeScript)  ── JWT üretir ve doğrular
-                                    └─ diğer       ──> MiniDpp.Api (.NET 9)      ── aynı JWT'yi doğrular
+                                  ┌─ /            ──> web       Next.js (SSR)      arayüz
+Tarayıcı / Claude ──HTTPS──> Caddy ┼─ /api, /dpp   ──> api       ASP.NET Core 9     veri, pasaport, QR
+                                  └─ /auth, /mcp  ──> mcp       NestJS             JWT girişi + MCP sunucusu
+
+web ──(iç ağ, http://api:8080)──> api         sayfa sunucuda render edilirken ürün listesi
+mcp ──(iç ağ, Bearer token)─────> api         MCP araçları kullanıcının token'ıyla API'yi çağırır
 ```
+
+- **Token'ı tek servis üretir** (NestJS), **her servis kendisi doğrular** (NestJS ve .NET aynı anahtarla). Servisler birbirine körü körüne güvenmez.
+- Servisler yalnızca `127.0.0.1` portlarına bağlanır; dışarıya yalnızca Caddy (HTTPS) açıktır.
 
 ## Kurulum ve çalıştırma
 
@@ -21,20 +30,35 @@ docker compose up -d --build
 ./add-user.sh                 # kullanıcı ekler (şifre .env'e scrypt özeti olarak yazılır)
 ```
 
-API `127.0.0.1:5090`, giriş/MCP sunucusu `127.0.0.1:3011` adresinde açılır. Dışarıya bir ters vekil (Caddy) ile HTTPS üzerinden açılır.
+Arayüz `127.0.0.1:3020`, API `127.0.0.1:5090`, giriş/MCP servisi `127.0.0.1:3011` adresinde açılır. Dışarıya bir ters vekil (Caddy) ile HTTPS üzerinden açılır. Örnek Caddy ayarı:
 
-### Yerelde
-
-[.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) gerekir. Veritabanı ilk açılışta otomatik oluşturulur. API, MCP sunucusuyla aynı JWT anahtarını kullanmalıdır:
-
-```bash
-Jwt__Secret=<en-az-32-karakter> dotnet run --project src/MiniDpp.Api
+```caddy
+minidpp.example.com {
+	handle /auth/* { reverse_proxy 127.0.0.1:3011 }
+	handle /mcp    { reverse_proxy 127.0.0.1:3011 }
+	handle /api/*  { reverse_proxy 127.0.0.1:5090 }
+	handle /dpp/*  { reverse_proxy 127.0.0.1:5090 }
+	handle         { reverse_proxy 127.0.0.1:3020 }
+}
 ```
 
-| Adres | İçerik |
-| --- | --- |
-| http://localhost:5031 | CSV yükleme ekranı ve ürün listesi |
-| http://localhost:5031/swagger | API dokümantasyonu |
+### Yerelde (üç terminal)
+
+[.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) ve Node.js 20 gerekir. Üç servis aynı `JWT_SECRET` değerini kullanmalıdır.
+
+```bash
+# 1) .NET API  → http://localhost:5031  (Swagger: /swagger)
+Jwt__Secret=<en-az-32-karakter> dotnet run --project src/MiniDpp.Api
+
+# 2) NestJS giriş/MCP servisi  → http://localhost:3001
+cd mcp-server && npm ci && npm run build
+JWT_SECRET=<aynı-değer> AUTH_USERS=<npm run hash-password çıktısı> npm run start:http
+
+# 3) Next.js arayüz  → http://localhost:3000
+cd web && npm ci && npm run dev
+```
+
+Geliştirmede Next.js `/api`, `/dpp` ve `/auth` isteklerini ilgili servislere yönlendirir (`web/next.config.ts`).
 
 ## CSV içe aktarma
 
@@ -110,9 +134,11 @@ Kayıtlı ürünlerin listesi: `GET /api/products`
 - Roller: `tuketici` temel pasaport bilgilerini, `yetkili` ayrıca karbon verisini görür ve CSV yükler.
 - Şifreler düz metin tutulmaz: `AUTH_USERS` içinde tuzlu scrypt özeti saklanır, karşılaştırma sabit sürede yapılır.
 
-## MCP sunucusu
+## NestJS servisi ve MCP sunucusu
 
-`mcp-server/` bir [Model Context Protocol](https://modelcontextprotocol.io) sunucusudur; Claude gibi yapay zekâ asistanları ürün verisini araç olarak kullanabilir:
+`mcp-server/` bir **NestJS** uygulamasıdır: `AuthModule` (giriş, `JwtAuthGuard`), `McpModule` (MCP ucu) ve tüm modüllere enjekte edilen ayar (`APP_CONFIG`). Host başlığı kontrolüyle DNS rebinding saldırılarına karşı korunur.
+
+Aynı zamanda bir [Model Context Protocol](https://modelcontextprotocol.io) sunucusudur; Claude gibi yapay zekâ asistanları ürün verisini araç olarak kullanabilir:
 
 | Araç | Ne yapar | Rol |
 | --- | --- | --- |
@@ -130,23 +156,15 @@ Kayıtlı ürünlerin listesi: `GET /api/products`
 ## Testler
 
 ```bash
-dotnet test
+dotnet test                    # .NET: 83 birim ve entegrasyon testi
+cd mcp-server && npm test      # NestJS: giriş, guard, MCP el sıkışması, Host kontrolü
 ```
 
 Birim testleri doğrulama kurallarını ve GS1 kontrol basamağını kapsar. Entegrasyon testleri uygulamayı gerçek SQLite ile çalıştırıp içe aktarma, HTML, JSON-LD, QR, rol ayrımı, JWT (401/403, sahte imza, süresi dolmuş token) ve sürümlemeyi uçtan uca dener.
 
-## Arayüz geliştirme
+## Arayüz (Next.js)
 
-Yalnızca `client/` altındaki kaynak kodu değiştirirseniz gerekir (Node.js ister):
-
-```bash
-cd client
-npm ci
-npm run dev
-npm run build
-```
-
-`npm run dev` arayüzü geliştirme sunucusunda açar; `/api` ve `/dpp` isteklerini .NET API'ye, `/auth` isteklerini MCP sunucusuna yönlendirir. Animasyonlu bileşenler (Aurora, ShinyText, SpotlightCard, CountUp) [React Bits](https://reactbits.dev)'ten alınmıştır. `npm run build` derlenen dosyaları `src/MiniDpp.Api/wwwroot` klasörüne yazar.
+`web/` Next.js App Router ile yazılmıştır. Ana sayfa **sunucuda render edilir** (`app/page.tsx`): ürün listesi .NET API'den iç ağ üzerinden çekilir ve HTML'in içinde gelir. Giriş, CSV yükleme ve karbon tablosu tarayıcıda çalışan istemci bileşenidir (`app/dashboard.tsx`). Token sekme kapanana kadar `sessionStorage`'da tutulur. Animasyonlu bileşenler (Aurora, ShinyText, SpotlightCard, CountUp) [React Bits](https://reactbits.dev)'ten alınmıştır.
 
 ## Proje yapısı
 
@@ -159,9 +177,8 @@ src/MiniDpp.Api/
   Passports/      Rol filtresi ve JSON-LD üretimi
   Validation/     GTIN ve satır doğrulama kuralları
   Views/          HTML pasaport sayfası
-  wwwroot/        Derlenmiş React arayüzü
-client/           React + TypeScript kaynak kodu
-mcp-server/       TypeScript MCP sunucusu ve JWT girişi
+web/              Next.js arayüzü (app/, lib/, components/reactbits/)
+mcp-server/       NestJS servisi: src/auth (giriş, guard), src/mcp (MCP ucu), test/
 tests/            xUnit testleri
 samples/          Örnek CSV
 ```

@@ -2,7 +2,6 @@
 // HS256 imza, issuer/audience kontrolü, "role" claim'i ve süre sınırı.
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
-import type { NextFunction, Request, Response } from "express";
 
 export type Role = "tuketici" | "yetkili";
 
@@ -93,22 +92,4 @@ export async function verifyToken(config: AuthConfig, token: string): Promise<Au
     throw new Error("Token içinde geçerli kullanıcı veya rol yok.");
   }
   return { username: payload.sub, role };
-}
-
-/** Express ara katmanı: "Authorization: Bearer <token>" başlığı yoksa ya da geçersizse 401 döner. */
-export function requireJwt(config: AuthConfig) {
-  return async (req: Request, res: Response, next: NextFunction) => {
-    const header = req.headers.authorization ?? "";
-    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-    try {
-      res.locals.user = await verifyToken(config, token);
-      res.locals.token = token; // .NET API'ye aynen iletilecek
-      next();
-    } catch {
-      res
-        .status(401)
-        .set("WWW-Authenticate", 'Bearer realm="mini-dpp"')
-        .json({ jsonrpc: "2.0", error: { code: -32001, message: "Geçerli bir JWT gerekli." }, id: null });
-    }
-  };
 }
